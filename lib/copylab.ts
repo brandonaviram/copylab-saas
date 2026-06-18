@@ -1,9 +1,13 @@
 /**
  * Copy Lab Core Logic - Ported from CLI
- * Principle-based copywriting system using Claude API
+ * Principle-based copywriting system
+ * Supports: ANTHROPIC_API_KEY or OPENAI_API_KEY (checked in that order)
  */
 
-import Anthropic from '@anthropic-ai/sdk'
+import { generateText } from 'ai'
+import { anthropic } from '@ai-sdk/anthropic'
+import { openai } from '@ai-sdk/openai'
+import { evaluateWithOgilvy, OGILVY_SYSTEM_PROMPT_ADDITION, type OgilvyScore } from './ogilvy'
 
 export enum FunnelStage {
   AWARENESS = 'awareness',
@@ -24,6 +28,7 @@ export interface CopyResult {
     voice: string
   }
   explanation?: string
+  ogilvy_score?: OgilvyScore
 }
 
 export interface GenerateParams {
@@ -32,6 +37,22 @@ export interface GenerateParams {
   funnel_stage: FunnelStage
   brand_voice?: string
   objective?: string
+}
+
+/**
+ * Returns the best available model based on configured API keys.
+ * Priority: Anthropic → OpenAI
+ */
+function getModel() {
+  if (process.env.ANTHROPIC_API_KEY) {
+    return anthropic('claude-sonnet-4-20250514')
+  }
+  if (process.env.OPENAI_API_KEY) {
+    return openai('gpt-4o')
+  }
+  throw new Error(
+    'No API key configured. Set ANTHROPIC_API_KEY or OPENAI_API_KEY in .env.local'
+  )
 }
 
 const CLAUDE_SYSTEM_PROMPT = `You are Copy Lab AI, a specialized copywriting system trained on direct response, DTC, and conversion principles.
@@ -61,7 +82,8 @@ When generating copy, you follow this process:
 2. Stack 2-3 principles for compound effect
 3. Apply voice appropriate to brand and audience
 4. Include specific moments, numbers, and outcomes
-5. Quality-check against conversion criteria`
+5. Quality-check against conversion criteria
+${OGILVY_SYSTEM_PROMPT_ADDITION}`
 
 const PRINCIPLE_DEFINITIONS = {
   laws: {
@@ -227,249 +249,6 @@ ALT HEADLINE: [text]
 Then provide brief explanation of principle application.`
 }
 
-function parseResponse(content: any[]): CopyResult {
-  // 1. Extract text from content blocks
-  let text = ''
-  for (const block of content) {
-    if (block.type === 'text') {
-      text += block.text
-    }
-  }
-
-  // 2. Initialize result
-  const result: CopyResult = {
-    headline: '',
-    subhead: '',
-    body: '',
-    cta: '',
-    alt_headline: '',
-    principles_used: { law: '', play: '', voice: '' },
-    explanation: text,
-  }
-
-  // 3. State-tracking parser
-  let currentField: string | null = null
-  let currentContent: string[] = []
-
-  const saveField = () => {
-    if (currentField && currentContent.length > 0) {
-      const content = currentContent.join('\n').trim()
-      if (currentField === 'headline') result.headline = content
-      else if (currentField === 'subhead') result.subhead = content
-      else if (currentField === 'body') result.body = content
-      else if (currentField === 'cta') result.cta = content
-      else if (currentField === 'alt_headline') result.alt_headline = content
-    }
-  }
-
-  const lines = text.split('\n')
-  for (const line of lines) {
-    const trimmed = line.trim()
-
-    // Check for label
-    if (trimmed.startsWith('HEADLINE:')) {
-      saveField()
-      currentField = 'headline'
-      currentContent = [trimmed.replace('HEADLINE:', '').trim()]
-    } else if (trimmed.startsWith('SUBHEAD:')) {
-      saveField()
-      currentField = 'subhead'
-      currentContent = [trimmed.replace('SUBHEAD:', '').trim()]
-    } else if (trimmed.startsWith('BODY:')) {
-      saveField()
-      currentField = 'body'
-      currentContent = [trimmed.replace('BODY:', '').trim()]
-    } else if (trimmed.startsWith('CTA:')) {
-      saveField()
-      currentField = 'cta'
-      currentContent = [trimmed.replace('CTA:', '').trim()]
-    } else if (trimmed.startsWith('ALT HEADLINE:')) {
-      saveField()
-      currentField = 'alt_headline'
-      currentContent = [trimmed.replace('ALT HEADLINE:', '').trim()]
-    } else if (currentField && trimmed) {
-      // Accumulate content for current field
-      currentContent.push(trimmed)
-    }
-  }
-
-  // Save final field
-  saveField()
-
-  // 4. Validate required fields
-  if (!result.headline || !result.body || !result.cta) {
-    console.warn('Parse warning: Missing required fields', {
-      headline: !!result.headline,
-      body: !!result.body,
-      cta: !!result.cta,
-    })
-  }
-
-  return result
-}
-
-export async function generateCopy(params: GenerateParams): Promise<CopyResult> {
-  const apiKey = process.env.ANTHROPIC_API_KEY
-  if (!apiKey) {
-    throw new Error('ANTHROPIC_API_KEY environment variable not set')
-  }
-
-  const anthropic = new Anthropic({ apiKey })
-  const principles = selectPrinciples(params.funnel_stage)
-  const prompt = buildPrompt(params)
-
-  const message = await anthropic.messages.create({
-    model: 'claude-sonnet-4-20250514',
-    max_tokens: 1500,
-    temperature: 0.7,
-    system: CLAUDE_SYSTEM_PROMPT,
-    messages: [{ role: 'user', content: prompt }],
-  })
-
-  const result = parseResponse(message.content)
-  result.principles_used = principles
-
-  return result
-}
-
-export async function generateVariations(params: GenerateParams, count: number = 3): Promise<CopyResult[]> {
-  const apiKey = process.env.ANTHROPIC_API_KEY
-  if (!apiKey) {
-    throw new Error('ANTHROPIC_API_KEY environment variable not set')
-  }
-
-  const anthropic = new Anthropic({ apiKey })
-
-  // Define different principle combinations for variations
-  const principleSets = [
-    // Variant 1: Default for funnel stage
-    selectPrinciples(params.funnel_stage),
-
-    // Variant 2: Specificity + Enemy Naming + Quiet Part Out Loud
-    { law: 'specificity', play: 'enemy_naming', voice: 'quiet_part_out_loud' },
-
-    // Variant 3: Identity Projection + Transformation Timeline + Admission Opener
-    { law: 'identity_projection', play: 'transformation_timeline', voice: 'admission_opener' },
-
-    // Variant 4: Risk Reversal + Future Precedent + Preemptive Objection
-    { law: 'risk_reversal', play: 'future_precedent', voice: 'preemptive_objection' },
-
-    // Variant 5: Identity + Enemy Naming + Preemptive
-    { law: 'identity_projection', play: 'enemy_naming', voice: 'preemptive_objection' },
-  ]
-
-  // Create all API call promises immediately (parallel execution)
-  const variantPromises = []
-
-  for (let i = 0; i < Math.min(count, principleSets.length); i++) {
-    const principles = principleSets[i]
-    const customPrompt = buildCustomPrompt(params, principles)
-
-    // Push promise to array - API call starts immediately
-    const promise = anthropic.messages.create({
-      model: 'claude-sonnet-4-20250514',
-      max_tokens: 1500,
-      temperature: 0.7 + (i * 0.1), // Slight temperature variation for diversity
-      system: CLAUDE_SYSTEM_PROMPT,
-      messages: [{ role: 'user', content: customPrompt }],
-    }).then(message => ({
-      message,
-      principles,
-      index: i,
-    })).catch((error: any) => ({
-      error,
-      principles,
-      index: i,
-    }))
-
-    variantPromises.push(promise)
-  }
-
-  // Wait for ALL promises to settle (success or failure)
-  const settledResults = await Promise.allSettled(variantPromises)
-
-  // Process results
-  const results: CopyResult[] = []
-  const errors: Array<{ index: number; error: string; type: string }> = []
-
-  for (const settled of settledResults) {
-    if (settled.status === 'fulfilled') {
-      const { message, principles, index, error } = settled.value as any
-
-      if (error) {
-        // Type-specific error handling
-        let errorType = 'unknown'
-        let errorMessage = 'Unknown error'
-
-        if (error.constructor.name === 'RateLimitError') {
-          errorType = 'rate_limit'
-          errorMessage = 'Rate limit exceeded'
-        } else if (error.constructor.name === 'AuthenticationError') {
-          // Auth errors should abort immediately
-          throw new Error('API authentication failed. Check your API key.')
-        } else if (error.constructor.name === 'APIError') {
-          errorType = 'api_error'
-          errorMessage = 'API request failed'
-        } else if (error.message) {
-          errorMessage = error.message
-        }
-
-        errors.push({
-          index: index + 1,
-          error: errorMessage,
-          type: errorType,
-        })
-        console.error(`Variant ${index + 1} failed:`, errorMessage)
-        continue
-      }
-
-      try {
-        const result = parseResponse(message.content)
-
-        // Validate required fields
-        if (!result.headline || !result.body || !result.cta) {
-          throw new Error('Missing required fields in parsed response')
-        }
-
-        result.principles_used = principles
-        results.push(result)
-      } catch (parseError: any) {
-        errors.push({
-          index: index + 1,
-          error: `Parse error: ${parseError.message}`,
-          type: 'parse_error',
-        })
-        console.error(`Variant ${index + 1} parse failed:`, parseError)
-      }
-    } else {
-      // Promise was rejected
-      errors.push({
-        index: -1,
-        error: settled.reason?.message || 'Unknown error',
-        type: 'unknown',
-      })
-      console.error('Variant failed:', settled.reason)
-    }
-  }
-
-  // If all failed, throw
-  if (results.length === 0) {
-    throw new Error(
-      `All ${count} variants failed. Errors: ${errors.map(e => e.error).join(', ')}`
-    )
-  }
-
-  // If some failed, log warning
-  if (errors.length > 0) {
-    console.warn(
-      `Partial success: ${results.length} of ${count} variants generated.`,
-      errors
-    )
-  }
-
-  return results
-}
-
 function buildCustomPrompt(params: GenerateParams, principles: { law: string; play: string; voice: string }): string {
   const brandVoice = params.brand_voice || 'direct, helpful, conversational'
   const objective = params.objective || 'Get them interested'
@@ -528,4 +307,212 @@ CTA: [text]
 ALT HEADLINE: [text]
 
 Then provide brief explanation of principle application.`
+}
+
+function parseResponse(text: string): CopyResult {
+  const result: CopyResult = {
+    headline: '',
+    subhead: '',
+    body: '',
+    cta: '',
+    alt_headline: '',
+    principles_used: { law: '', play: '', voice: '' },
+    explanation: text,
+  }
+
+  let currentField: string | null = null
+  let currentContent: string[] = []
+
+  const saveField = () => {
+    if (currentField && currentContent.length > 0) {
+      const content = currentContent.join('\n').trim()
+      if (currentField === 'headline') result.headline = content
+      else if (currentField === 'subhead') result.subhead = content
+      else if (currentField === 'body') result.body = content
+      else if (currentField === 'cta') result.cta = content
+      else if (currentField === 'alt_headline') result.alt_headline = content
+    }
+  }
+
+  const lines = text.split('\n')
+  for (const line of lines) {
+    const trimmed = line.trim()
+
+    if (trimmed.startsWith('HEADLINE:')) {
+      saveField()
+      currentField = 'headline'
+      currentContent = [trimmed.replace('HEADLINE:', '').trim()]
+    } else if (trimmed.startsWith('SUBHEAD:')) {
+      saveField()
+      currentField = 'subhead'
+      currentContent = [trimmed.replace('SUBHEAD:', '').trim()]
+    } else if (trimmed.startsWith('BODY:')) {
+      saveField()
+      currentField = 'body'
+      currentContent = [trimmed.replace('BODY:', '').trim()]
+    } else if (trimmed.startsWith('CTA:')) {
+      saveField()
+      currentField = 'cta'
+      currentContent = [trimmed.replace('CTA:', '').trim()]
+    } else if (trimmed.startsWith('ALT HEADLINE:')) {
+      saveField()
+      currentField = 'alt_headline'
+      currentContent = [trimmed.replace('ALT HEADLINE:', '').trim()]
+    } else if (currentField && trimmed) {
+      currentContent.push(trimmed)
+    }
+  }
+
+  saveField()
+
+  if (!result.headline || !result.body || !result.cta) {
+    console.warn('Parse warning: Missing required fields', {
+      headline: !!result.headline,
+      body: !!result.body,
+      cta: !!result.cta,
+    })
+  }
+
+  return result
+}
+
+export async function generateCopy(params: GenerateParams): Promise<CopyResult> {
+  const model = getModel()
+  const principles = selectPrinciples(params.funnel_stage)
+  const prompt = buildPrompt(params)
+
+  const { text } = await generateText({
+    model,
+    system: CLAUDE_SYSTEM_PROMPT,
+    prompt,
+    maxOutputTokens: 1500,
+    temperature: 0.7,
+  })
+
+  const result = parseResponse(text)
+  result.principles_used = principles
+
+  result.ogilvy_score = evaluateWithOgilvy({
+    headline: result.headline,
+    subhead: result.subhead,
+    body: result.body,
+    cta: result.cta,
+  })
+
+  return result
+}
+
+export async function generateVariations(params: GenerateParams, count: number = 3): Promise<CopyResult[]> {
+  const model = getModel()
+
+  const principleSets = [
+    selectPrinciples(params.funnel_stage),
+    { law: 'specificity', play: 'enemy_naming', voice: 'quiet_part_out_loud' },
+    { law: 'identity_projection', play: 'transformation_timeline', voice: 'admission_opener' },
+    { law: 'risk_reversal', play: 'future_precedent', voice: 'preemptive_objection' },
+    { law: 'identity_projection', play: 'enemy_naming', voice: 'preemptive_objection' },
+  ]
+
+  const variantPromises = []
+
+  for (let i = 0; i < Math.min(count, principleSets.length); i++) {
+    const principles = principleSets[i]
+    const customPrompt = buildCustomPrompt(params, principles)
+
+    const promise = generateText({
+      model,
+      system: CLAUDE_SYSTEM_PROMPT,
+      prompt: customPrompt,
+      maxOutputTokens: 1500,
+      temperature: 0.7 + i * 0.1,
+    }).then(({ text }) => ({
+      text,
+      principles,
+      index: i,
+    })).catch((error: any) => ({
+      error,
+      principles,
+      index: i,
+    }))
+
+    variantPromises.push(promise)
+  }
+
+  const settledResults = await Promise.allSettled(variantPromises)
+
+  const results: CopyResult[] = []
+  const errors: Array<{ index: number; error: string; type: string }> = []
+
+  for (const settled of settledResults) {
+    if (settled.status === 'fulfilled') {
+      const { text, principles, index, error } = settled.value as any
+
+      if (error) {
+        let errorType = 'unknown'
+        let errorMessage = error.message || 'Unknown error'
+
+        if (error.message?.includes('401') || error.message?.includes('authentication')) {
+          throw new Error('API authentication failed. Check your API key.')
+        } else if (error.message?.includes('429') || error.message?.includes('rate')) {
+          errorType = 'rate_limit'
+          errorMessage = 'Rate limit exceeded'
+        } else if (error.message?.includes('usage') || error.message?.includes('limit')) {
+          errorType = 'usage_limit'
+          errorMessage = 'API usage limit reached'
+        }
+
+        errors.push({ index: index + 1, error: errorMessage, type: errorType })
+        console.error(`Variant ${index + 1} failed:`, errorMessage)
+        continue
+      }
+
+      try {
+        const result = parseResponse(text)
+
+        if (!result.headline || !result.body || !result.cta) {
+          throw new Error('Missing required fields in parsed response')
+        }
+
+        result.principles_used = principles
+
+        result.ogilvy_score = evaluateWithOgilvy({
+          headline: result.headline,
+          subhead: result.subhead,
+          body: result.body,
+          cta: result.cta,
+        })
+
+        results.push(result)
+      } catch (parseError: any) {
+        errors.push({
+          index: index + 1,
+          error: `Parse error: ${parseError.message}`,
+          type: 'parse_error',
+        })
+        console.error(`Variant ${index + 1} parse failed:`, parseError)
+      }
+    } else {
+      errors.push({
+        index: -1,
+        error: settled.reason?.message || 'Unknown error',
+        type: 'unknown',
+      })
+      console.error('Variant failed:', settled.reason)
+    }
+  }
+
+  if (results.length === 0) {
+    throw new Error(
+      `All ${count} variants failed. Errors: ${errors.map(e => e.error).join(', ')}`
+    )
+  }
+
+  if (errors.length > 0) {
+    console.warn(
+      `Partial success: ${results.length} of ${count} variants generated.`,
+      errors
+    )
+  }
+
+  return results
 }

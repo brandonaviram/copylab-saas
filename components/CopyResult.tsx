@@ -130,6 +130,82 @@ export function CopyResult({ result, variantNumber }: { result: CopyResultType; 
         </div>
       </div>
 
+      {/* Ogilvy Score */}
+      {result.ogilvy_score && (
+        <div className="card border-l-2 border-light">
+          <div className="flex items-start justify-between mb-6">
+            <div>
+              <h3 className="text-xs font-normal tracking-[1.5px] uppercase text-light-60 mb-1">
+                Ogilvy Score
+              </h3>
+              <p className="text-xs text-gray-80 font-light">
+                Based on David Ogilvy&apos;s advertising principles
+              </p>
+            </div>
+            <div className="text-right">
+              <span className={`text-4xl font-light ${
+                result.ogilvy_score.overall >= 70 ? 'text-green-400' :
+                result.ogilvy_score.overall >= 50 ? 'text-yellow-400' :
+                'text-red-400'
+              }`}>
+                {result.ogilvy_score.overall}
+              </span>
+              <span className="text-light-60 text-lg">/100</span>
+            </div>
+          </div>
+
+          {/* Score Breakdown */}
+          <div className="space-y-3 mb-6">
+            {Object.entries(result.ogilvy_score.checks).map(([key, { score, reason }]) => (
+              <div key={key} className="flex items-center gap-3">
+                <div className="w-32 text-xs text-light-60 capitalize">
+                  {key.replace(/_/g, ' ')}
+                </div>
+                <div className="flex-1 h-2 bg-dark rounded-full overflow-hidden">
+                  <div
+                    className={`h-full transition-all ${
+                      score >= 70 ? 'bg-green-400' :
+                      score >= 50 ? 'bg-yellow-400' :
+                      'bg-red-400'
+                    }`}
+                    style={{ width: `${score}%` }}
+                  />
+                </div>
+                <div className="w-8 text-xs text-light-60 text-right">{score}</div>
+              </div>
+            ))}
+          </div>
+
+          {/* Strengths & Improvements */}
+          <div className="grid md:grid-cols-2 gap-4">
+            {result.ogilvy_score.strengths.length > 0 && (
+              <div>
+                <h4 className="text-xs font-normal tracking-[1px] uppercase text-green-400 mb-2">
+                  Strengths
+                </h4>
+                <ul className="space-y-1">
+                  {result.ogilvy_score.strengths.map((s, i) => (
+                    <li key={i} className="text-xs text-gray-80 font-light">✓ {s}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {result.ogilvy_score.improvements.length > 0 && (
+              <div>
+                <h4 className="text-xs font-normal tracking-[1px] uppercase text-yellow-400 mb-2">
+                  Could Improve
+                </h4>
+                <ul className="space-y-1">
+                  {result.ogilvy_score.improvements.map((s, i) => (
+                    <li key={i} className="text-xs text-gray-80 font-light">→ {s}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Copy All Button */}
       <div className="flex justify-center pt-8">
         <button
