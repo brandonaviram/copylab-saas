@@ -36,7 +36,7 @@ function SourceProgress({ phase }: { phase: 'fetching' | 'reading' }) {
     <p>{phase === 'fetching' ? 'Opening the page and gathering its text.' : 'Reading what it does, who it helps, and the details that support it.'}</p>
     <ol className="reading-stages">
       <li data-state={phase === 'fetching' ? 'active' : 'complete'}><span aria-hidden="true">{phase === 'reading' ? '✓' : '1'}</span>Gather page text</li>
-      <li data-state={phase === 'reading' ? 'active' : 'waiting'}><span aria-hidden="true">2</span>Understand the product</li>
+      <li data-state={phase === 'reading' ? 'active' : 'waiting'}><span aria-hidden="true">2</span>Understand the offer</li>
       <li data-state="waiting"><span aria-hidden="true">3</span>Your brief, ready to review</li>
     </ol>
     <p className="reading-time">{elapsed >= 20 ? `Still reading carefully · ${elapsed}s` : 'Your brief will appear here automatically.'}</p>
@@ -63,6 +63,14 @@ export function DirectionWorkspace({ actions = live, storageKey = 'copylab-proje
   const [importedProject, setImportedProject] = useState<Project | null>(null)
   const projectFile = useRef<HTMLInputElement>(null)
   const pending = useRef(false)
+  const stageAnchor = useRef<HTMLElement>(null)
+  const previousTab = useRef(tab)
+  useEffect(() => {
+    if (previousTab.current === tab) return
+    previousTab.current = tab
+    stageAnchor.current?.focus({ preventScroll: true })
+    stageAnchor.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+  }, [tab])
   const editStart = useRef<{ field: Field; before: string } | null>(null)
   const p = project
 
@@ -104,14 +112,14 @@ export function DirectionWorkspace({ actions = live, storageKey = 'copylab-proje
     const understanding = result(await actions.understand(source))
     setProject(prev => record({ ...prev, brief: { ...prev.brief, ...understanding }, confirmed: false, directions: [], selected: '', proposal: null }, 'source-reviewed', 'Source quotes matched to page text. Product and audience are interpretations.'))
     setSourceRetry(false); setReadVersion(version => version + 1)
-    setStatus('Check the product and audience, then answer the question if it helps. Source quotes are matched to the supplied text.')
+    setStatus('Check the offer and audience, then answer the question if it helps. Source quotes are matched to the supplied text.')
   }
   async function importAndUnderstand() {
     await task('Opening your website…', async () => {
       setSourcePhase('fetching'); setSourceRetry(false)
       const address = url.trim()
       const imported = result(await actions.importSource(/^[a-z][a-z\d+.-]*:/i.test(address) ? address : `https://${address}`))
-      setProject(prev => record({ ...prev, source: imported.source, sourceUrl: imported.url, original: prev.original || imported.source, confirmed: false, directions: [], selected: '', proposal: null, brief: { ...prev.brief, facts: [], product: '', audience: '', question: '' } }, 'source-imported', imported.url))
+      setProject(prev => record({ ...prev, source: imported.source, sourceUrl: imported.url, original: !prev.original || prev.original === prev.source || prev.sourceUrl !== imported.url ? imported.original || imported.source : prev.original, confirmed: false, directions: [], selected: '', proposal: null, brief: { ...prev.brief, facts: [], product: '', audience: '', question: '' } }, 'source-imported', imported.url))
       setUrl(imported.url)
       await understandText(imported.source)
     })
@@ -124,7 +132,7 @@ export function DirectionWorkspace({ actions = live, storageKey = 'copylab-proje
   }
   async function getDirections() {
     await task('Developing three different reasons to care…', async () => {
-      const directions = result(await actions.directions(p.brief))
+      const directions = result(await actions.directions(p.brief, p.original || p.source))
       setProject(prev => record({ ...checkpoint(prev, 'Before new directions'), directions, selected: '', proposal: null }, 'directions-generated', directions.map(d => `${d.title}: ${d.premise}`).join('\n')))
       setTab('directions'); setStatus('Choose the idea you want to develop. These are hypotheses, not ranked winners.')
     })
@@ -133,7 +141,7 @@ export function DirectionWorkspace({ actions = live, storageKey = 'copylab-proje
     const direction = p.directions.find(d => d.id === p.selected)
     if (!direction) return
     await task('Writing a draft around your selected idea…', async () => {
-      const response = result(await actions.draft(p.brief, direction))
+      const response = result(await actions.draft(p.brief, direction, p.original || p.source))
       setProject(prev => checkpoint(record({ ...checkpoint(prev, 'Before new draft'), ...response, context: { brief: p.brief, direction, original: p.original || p.source, sourceUrl: p.sourceUrl }, proposal: null, preference: '', preferenceReason: '', ready: false }, 'draft-generated', direction.title), `Draft: ${direction.title}`))
       setTab('draft'); setStatus('Your draft is ready to edit. Compare it with the original and review the claims.')
     })
@@ -141,7 +149,7 @@ export function DirectionWorkspace({ actions = live, storageKey = 'copylab-proje
   async function getRevision() {
     if (!p.draft || !p.context) return
     await task(`Trying your note on the ${labels[field].toLowerCase()}…`, async () => {
-      const proposal = result(await actions.revise({ ...p.context!.brief, guidance: p.brief.guidance }, p.draft!, field, note))
+      const proposal = result(await actions.revise({ ...p.context!.brief, guidance: p.brief.guidance }, p.draft!, field, note, p.context!.original))
       setProject(prev => record({ ...prev, proposal }, 'revision-requested', note, proposal.before, proposal.after))
       setStatus('A revision is ready below. Your working draft has not changed.')
     })
@@ -188,9 +196,9 @@ export function DirectionWorkspace({ actions = live, storageKey = 'copylab-proje
       <button disabled={busy} onClick={() => { setProject(emptyProject()); setUrl(''); setTab('source'); setSavingBlocked(false); setNewProjectPrompt(false); setStatus('Ready for a new page.'); setFailed(false) }}>Start a new project</button>
       <button onClick={() => setNewProjectPrompt(false)}>Keep working</button>
     </div>}
-    <nav className="workspace-steps" aria-label="Writing steps">
+    <nav ref={stageAnchor} tabIndex={-1} className="workspace-steps" aria-label="Writing steps">
       {(['source', 'directions', 'draft'] as const).map((step, i) => <button key={step} aria-current={tab === step ? 'step' : undefined}
-        disabled={busy || !hydrated || (step === 'directions' && !p.directions.length) || (step === 'draft' && !p.draft)} onClick={() => setTab(step)}><span>0{i + 1}</span>{step === 'source' ? 'Understand' : step === 'directions' ? 'Choose an idea' : 'Make it yours'}</button>)}
+        disabled={busy || !hydrated || (step === 'directions' && !p.directions.length) || (step === 'draft' && !p.draft)} onClick={() => { setTab(step); setFailed(false); setStatus(step === 'source' ? 'Review your source and brief.' : step === 'directions' ? 'Choose the idea you want to develop.' : 'Edit your draft, or try a change to one passage.') }}><span>0{i + 1}</span>{step === 'source' ? 'Understand' : step === 'directions' ? 'Choose an idea' : 'Make it yours'}</button>)}
     </nav>
     <div className="workspace-message" role="status" aria-live="polite" data-error={failed} data-busy={busy}>
       {busy && <span className="activity-dot" aria-hidden="true" />}<span>{status}</span>
@@ -202,38 +210,38 @@ export function DirectionWorkspace({ actions = live, storageKey = 'copylab-proje
         <fieldset disabled={busy || !hydrated}>
           <label htmlFor="page-url">Landing-page URL</label>
           <form onSubmit={e => { e.preventDefault(); importAndUnderstand() }} className="url-row">
-            <input id="page-url" className="input-field" type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" value={url} onChange={e => setUrl(e.target.value)} placeholder="your-product.com" required maxLength={2048} />
+            <input id="page-url" className="input-field" type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" value={url} onChange={e => setUrl(e.target.value)} placeholder="your-website.com" required maxLength={2048} />
             <button className="btn-primary website-submit" type="submit" disabled={!url.trim()}>{sourcePhase ? <><span className="button-spinner" aria-hidden="true" />{sourcePhase === 'fetching' ? 'Opening…' : 'Reading…'}</> : <>Get started <span aria-hidden="true">↗</span></>}</button>
           </form>
-          <p className="helper">Add your website. We’ll read it and build your product brief.</p>
+          <p className="helper">Add your website. We’ll read it and build your brief.</p>
           <details className="source-details source-input-details" open={sourceOpen} onToggle={e => setSourceOpen(e.currentTarget.open)}><summary>{p.source ? 'View or edit page text' : 'Or paste page text'}</summary>
           <label htmlFor="source-copy">Page text</label>
           <textarea id="source-copy" className="input-field source-text" rows={12} maxLength={24000} value={p.source} onChange={e => setProject(prev => ({ ...prev, source: e.target.value, sourceUrl: '', confirmed: false, directions: [], selected: '', proposal: null, brief: { ...prev.brief, facts: [], product: '', audience: '', question: '' } }))} placeholder="Include what it does, how it works, and the copy you want to improve." />
           <p className="helper">Public page text is sent to the writing model. If anything is missing, add it here.</p>
           <button className="secondary-button" disabled={p.source.trim().length < 80} onClick={readSource}>{p.brief.facts.length ? 'Update understanding' : 'Use this text'}</button>
           </details>
-          <details className="source-details"><summary>Original copy for comparison</summary><label htmlFor="original-copy">Choose a passage</label><p className="helper">Keep the headline and short passage you want to improve, so the comparison is fair.</p>
+          <details className="source-details"><summary>Original copy for comparison</summary><label htmlFor="original-copy">Choose a passage</label><p className="helper">We suggest the headline, opening paragraph and first link when available. Edit the passage to match what you want to improve.</p>
             <textarea id="original-copy" className="input-field" rows={7} maxLength={24000} value={p.original} onChange={e => setProject(prev => ({ ...prev, original: e.target.value, preference: '', preferenceReason: '', ready: false }))} />
           </details>
         </fieldset>
       </section>
-      <section className="workspace-panel understanding-panel" aria-busy={!!sourcePhase} data-reading={!!sourcePhase}><div className="panel-heading"><span className="eyebrow">Make sure we understand</span><h2>The product behind the words</h2></div>
+      <section className="workspace-panel understanding-panel" aria-busy={!!sourcePhase} data-reading={!!sourcePhase}><div className="panel-heading"><span className="eyebrow">Make sure we understand</span><h2>What you offer</h2></div>
         {sourcePhase && <SourceProgress phase={sourcePhase} />}
-        {!p.brief.facts.length ? !sourcePhase && <div className="quiet-empty"><p>A short understanding of your product will appear here, with quotes you can check against the source.</p><p>You decide what is true before we write.</p></div> : <fieldset className="understanding-result" key={readVersion} disabled={busy}>
-          <label htmlFor="product-understanding">What the product does <span> · editable interpretation</span></label>
+        {!p.brief.facts.length ? !sourcePhase && <div className="quiet-empty"><p>A short understanding of what you offer will appear here, with quotes you can check against the source.</p><p>You decide what is true before we write.</p></div> : <fieldset className="understanding-result" key={readVersion} disabled={busy}>
+          <label htmlFor="product-understanding">What you offer <span> · editable interpretation</span></label>
           <textarea id="product-understanding" className="input-field" rows={3} maxLength={2000} value={p.brief.product} onChange={e => changeBrief('product', e.target.value)} />
           <label htmlFor="reader">Who needs it, and in what situation?</label>
           <textarea id="reader" className="input-field" rows={2} maxLength={1000} value={p.brief.audience} onChange={e => changeBrief('audience', e.target.value)} />
-          <details className="source-details" open><summary>Evidence from your source · {p.brief.facts.length} quotes</summary>
+          <details className="source-details"><summary>Evidence from your source · {p.brief.facts.length} quotes</summary>
             <p className="helper">These words appear in the source. That does not independently verify the claims.</p>
             <ul className="fact-list">{p.brief.facts.map(f => <li key={f.id}><span>{f.id}</span><blockquote>{f.quote}</blockquote><button aria-label={`Remove fact ${f.id}`} onClick={() => setProject(prev => ({ ...prev, brief: { ...prev.brief, facts: prev.brief.facts.filter(fact => fact.id !== f.id) }, confirmed: false, directions: [], selected: '', proposal: null }))}>Remove</button></li>)}</ul>
           </details>
           <label htmlFor="context-answer">{p.brief.question} <span>Optional</span></label>
           <textarea id="context-answer" className="input-field" rows={3} maxLength={2000} value={p.brief.answer} onChange={e => changeBrief('answer', e.target.value)} placeholder="A real observation, customer phrase or useful constraint." />
           <div className="brief-pair"><div><label htmlFor="voice">How should it sound?</label><input id="voice" className="input-field" maxLength={1000} value={p.brief.voice} onChange={e => changeBrief('voice', e.target.value)} placeholder="Like a thoughtful person explaining it" /></div>
-            <div><label htmlFor="action">What should the reader do?</label><input id="action" className="input-field" maxLength={300} value={p.brief.action} onChange={e => changeBrief('action', e.target.value)} placeholder="Start a voice reply" /></div></div>
-          <label className="check-label"><input type="checkbox" checked={p.confirmed} onChange={e => setProject(prev => ({ ...prev, confirmed: e.target.checked }))} />This describes the product and reader accurately.</label>
-          <button className="btn-primary" disabled={!p.confirmed || !p.brief.product.trim() || !p.brief.audience.trim() || !p.original.trim()} onClick={getDirections}>{p.directions.length ? 'Explore new directions' : 'Find three directions'}</button>
+            <div><label htmlFor="action">What should the reader do?</label><input id="action" className="input-field" maxLength={300} value={p.brief.action} onChange={e => changeBrief('action', e.target.value)} placeholder="Get in touch, see the work, try it…" /></div></div>
+          <label className="check-label"><input type="checkbox" checked={p.confirmed} onChange={e => setProject(prev => ({ ...prev, confirmed: e.target.checked }))} />This describes the offer and reader accurately.</label>
+          <button className="btn-primary" disabled={!p.confirmed || !p.brief.product.trim() || !p.brief.audience.trim() || !p.original.trim()} onClick={getDirections}>{busy ? 'Finding directions…' : p.directions.length ? 'Explore new directions' : 'Find three directions'}</button>
         </fieldset>}
       </section>
     </div> : <div className="writing-grid">
@@ -254,7 +262,7 @@ export function DirectionWorkspace({ actions = live, storageKey = 'copylab-proje
             </label>)}
           </fieldset>
           {!p.confirmed && <p className="project-notice">The brief changed. Review it and generate new directions.</p>}
-          <div className="action-row"><button className="btn-primary" disabled={busy || !draftContextReady} onClick={getDraft}>{p.draft ? 'Write a new draft' : 'Develop this direction'}</button>
+          <div className="action-row"><button className="btn-primary" disabled={busy || !draftContextReady} onClick={getDraft}>{busy ? 'Writing your draft…' : p.draft ? 'Write a new draft' : 'Develop this direction'}</button>
             <button className="text-link" disabled={busy} onClick={() => { setTab('source'); setStatus('Add what feels missing to the brief before exploring again.'); setProject(prev => record(prev, 'directions-rejected', 'None of these ideas fit.')) }}>None of these feels right</button></div>
         </> : p.draft && <>
           <div className="panel-heading"><span className="eyebrow">A draft to make your own</span><h2>{p.context?.direction.title || 'Your working copy'}</h2><p>Edit directly, or ask for a change to one passage.</p></div>
@@ -268,8 +276,8 @@ export function DirectionWorkspace({ actions = live, storageKey = 'copylab-proje
             {p.observations.length ? <ul>{p.observations.map((o, i) => <li key={i}>{labels[o.field]}: {o.concern}</li>)}</ul> : <p>No observations retained for this version. Review every claim against your source.</p>}</details>
           <div className="revision-box"><h3>Try a change</h3><fieldset disabled={busy || !p.context}>
             <label htmlFor="revision-field">Passage</label><select id="revision-field" className="input-field" value={field} onChange={e => setField(e.target.value as Field)}>{fields.map(f => <option value={f} key={f}>{labels[f]}</option>)}</select>
-            <label htmlFor="revision-note">What is not quite right?</label><textarea id="revision-note" className="input-field" rows={3} maxLength={2000} value={note} onChange={e => setNote(e.target.value)} placeholder="Keep the idea, but this phrase sounds like every other SaaS product…" />
-            <button className="secondary-button" disabled={!note.trim() || !!p.proposal || !p.draft[field]?.trim()} onClick={getRevision}>Propose a revision</button>
+            <label htmlFor="revision-note">What is not quite right?</label><textarea id="revision-note" className="input-field" rows={3} maxLength={2000} value={note} onChange={e => setNote(e.target.value)} placeholder="Keep the idea, but make this passage more specific…" />
+            <button className="secondary-button" disabled={!note.trim() || !!p.proposal || !p.draft[field]?.trim()} onClick={getRevision}>{busy ? 'Revising…' : `Revise ${labels[field].toLowerCase()}`}</button>
           </fieldset>
             {p.proposal && <div className="revision-proposal"><span className="eyebrow">Proposed {labels[p.proposal.field].toLowerCase()}</span>
               <div className="revision-comparison"><div><h4>Current when requested</h4><p>{p.proposal.before}</p></div><div><h4>Proposed</h4><p>{p.proposal.after}</p></div></div>
@@ -292,7 +300,7 @@ export function DirectionWorkspace({ actions = live, storageKey = 'copylab-proje
             <legend className="sr-only">Which copy do you prefer?</legend><div className="preference-options">{([['draft', 'This draft'], ['original', 'The original'], ['neither', 'Neither yet']] as const).map(([value, label]) => <label key={value}><input type="radio" name="preference" checked={p.preference === value} onChange={() => setProject(prev => record({ ...prev, preference: value, ready: false }, 'preference', value, prev.context?.original || prev.original, copyText(prev.draft!)))} />{label}</label>)}</div>
             <label htmlFor="preference-reason">What makes the difference?</label><textarea id="preference-reason" className="input-field" rows={2} maxLength={2000} value={p.preferenceReason} onChange={e => setProject(prev => ({ ...prev, preferenceReason: e.target.value }))} onBlur={() => setProject(prev => record(prev, 'preference-reason', prev.preferenceReason))} placeholder="The specific thing that makes this work, or still gets in the way." />
             <label className="check-label"><input type="checkbox" checked={p.ready} onChange={e => setProject(prev => record({ ...prev, ready: e.target.checked }, 'publish-intent', e.target.checked ? 'User says ready to publish; not evidence of actual publication.' : 'Not ready.'))} />I have checked the claims and would publish this draft.</label>
-          </fieldset><p className="helper">Next, show it to someone in your audience. Ask what the product does, who it is for, and what they would do next. Preference and comprehension do not establish conversion.</p>
+          </fieldset><p className="helper">Next, show it to someone in your audience. Ask what is offered, who it is for, and what they would do next. Preference and comprehension do not establish conversion.</p>
             <div className="action-row"><button className="btn-primary" disabled={busy} onClick={() => {
               const updated = record(p, 'copy-exported', 'Text downloaded; no preference or publication inferred.'); setProject(updated); download('copylab-draft.txt', copyText(p.draft!), 'text/plain'); setStatus('Draft downloaded. Your project and original remain here.')
             }}>Download copy</button><button className="secondary-button" disabled={busy} onClick={async () => { try { await navigator.clipboard.writeText(copyText(p.draft!)); setProject(prev => record(prev, 'copy-copied', 'Copy action only.')); setStatus('Copied to clipboard.') } catch { setFailed(true); setStatus('Clipboard unavailable. Download the copy instead.') } }}>Copy text</button></div>

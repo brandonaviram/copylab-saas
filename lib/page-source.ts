@@ -66,9 +66,21 @@ export function htmlText(html: string): string {
       return entities[entity.toLowerCase()] ?? all
     }).replace(/[\t \r]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 24000)
 }
+// A suggested comparison passage, not a replacement for the full evidence source.
+export function heroExcerpt(html: string): string {
+  const heading = /<h1\b[^>]*>[\s\S]*?<\/h1\s*>/i.exec(html)
+  if (!heading) return ''
+  const following = html.slice(heading.index + heading[0].length, heading.index + heading[0].length + 6000)
+    .split(/<\/?(?:section|article|h[1-6])\b/i)[0]
+  const paragraph = /<p\b[^>]*>[\s\S]*?<\/p\s*>/i.exec(following)?.[0] || ''
+  const link = /<a\b[^>]*>[\s\S]*?<\/a\s*>/i.exec(following)?.[0] || ''
+  return [heading[0], paragraph, link].map(part => htmlText(part
+    .replace(/<span\b[^>]*\baria-hidden=["']true["'][^>]*>[\s\S]*?<\/span\s*>/gi, '')))
+    .filter(Boolean).join('\n\n').slice(0, 1200)
+}
 export async function importPage(raw: string) {
   const page = await readHTML(pageURL(raw))
   const source = htmlText(page.html)
   if (source.length < 80) throw new Error('Too little readable copy was found. Paste the page text instead.')
-  return { source, url: page.url }
+  return { source, url: page.url, original: heroExcerpt(page.html) }
 }

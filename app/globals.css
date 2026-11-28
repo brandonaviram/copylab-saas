@@ -90,7 +90,7 @@ button:focus-visible, summary:focus-visible { outline: 2px solid #fafafa; outlin
 .variant button { min-width: 44px; min-height: 44px; flex-shrink: 0; }
 .variant .flex.justify-between h3 { min-width: 0; }
 
-/* Direction workspace: stable columns, contained motion, no automatic scrolling. */
+/* Direction workspace: stable columns, contained motion, orientation at stage changes. */
 .direction-workspace { padding-bottom: 20px; }
 .project-toolbar { display: flex; justify-content: space-between; gap: 16px; align-items: center; padding: 0 0 22px; }
 .project-toolbar p { font-size: 12px; color: #a1a1aa; }
@@ -231,4 +231,13 @@ button:focus-visible, summary:focus-visible { outline: 2px solid #fafafa; outlin
   .workspace-message { flex-wrap: wrap; align-content: center; gap: 8px; }
   .direction-option { padding: 18px; }
   .direction-option h3, .draft-fields .draft-headline { font-size: 24px; }
+}
+
+.workspace-steps { scroll-margin-top: 16px; }
+.workspace-steps:focus { outline: none; }
+.working-panel { animation: content-arrive .35s ease both; }
+.direction-workspace { color-scheme: dark; }
+
+@media(max-width: 899px) {
+  .writing-grid .working-panel { order: -1; }
 }

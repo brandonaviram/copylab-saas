@@ -21,7 +21,7 @@ export default function Fixture() {
     return { ok: true, data }
   }
   const actions: WorkspaceActions = {
-    importSource: async () => { setCalls(prev => ({ ...prev, imports: prev.imports + 1 })); return simulate({ source, url: 'https://voicealign.xyz/' }) },
+    importSource: async () => { setCalls(prev => ({ ...prev, imports: prev.imports + 1 })); return simulate({ source, url: 'https://voicealign.xyz/', original: 'Share a link. People speak their thoughts.' }) },
     understand: async (text) => {
       setCalls(prev => ({ ...prev, reads: prev.reads + 1 }))
       if (!text.includes('People speak their thoughts.')) return { ok: false, error: 'Fixture: understanding received stale or missing source text.' }

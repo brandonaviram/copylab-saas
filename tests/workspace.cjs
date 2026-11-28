@@ -45,3 +45,8 @@ const archive = JSON.stringify(largeProject);
 assert(archive.length > 5_000_000);
 assert.equal(w.restoreProject(JSON.parse(archive)).versions.length, 100);
 console.log('Large exported project round-trip passed.');
+// Hero comparison excludes navigation, responsive duplicates and client tickers.
+assert.equal(source.heroExcerpt('<nav>WORK CONTACT</nav><h1>FASHION. BEAUTY.</h1><p><span class="sr-only">Shot. Cut. Delivered.</span><span aria-hidden="true">Shot. Cut. Delivered.</span></p><a href="/work">See the Work</a><div>CLIENT TICKER</div><section><h2>About</h2><p>Biography</p></section>'), 'FASHION. BEAUTY.\n\nShot. Cut. Delivered.\n\nSee the Work');
+assert.equal(source.heroExcerpt('<h1>A heading</h1><section><h2>Another section</h2><p>Unrelated</p></section>'), 'A heading');
+assert.equal(source.heroExcerpt('<nav>Menu</nav><p>No hero heading</p>'), '');
+console.log('Hero comparison regression passed.');

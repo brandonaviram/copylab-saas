@@ -14,6 +14,6 @@ async function run<T>(task: () => Promise<T>): Promise<{ ok: true; data: T } | {
 }
 export async function importSource(url: string) { return run(() => importPage(url)) }
 export async function understand(source: string) { return run(() => understandSource(source)) }
-export async function directions(brief: Brief) { return run(() => findDirections(brief)) }
-export async function draft(brief: Brief, direction: Direction) { return run(() => writeDraft(brief, direction)) }
-export async function revise(brief: Brief, copy: Draft, field: Field, note: string) { return run(() => reviseDraft(brief, copy, field, note)) }
+export async function directions(brief: Brief, original = '') { return run(() => findDirections(brief, original)) }
+export async function draft(brief: Brief, direction: Direction, original = '') { return run(() => writeDraft(brief, direction, original)) }
+export async function revise(brief: Brief, copy: Draft, field: Field, note: string, original = '') { return run(() => reviseDraft(brief, copy, field, note, original)) }
