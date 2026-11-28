@@ -1,0 +1,29 @@
+{
+  "text": "**HEADLINE**: Find Notes in 7 Seconds, Not 7 Minutes\n\n**SUBHEAD**: Tired of endless scrolling? Ditch the chaos of scattered notes and feel the freedom of focus.\n\n**BODY**: Imagine hitting \"search\" and finding that elusive meeting note in just 7 seconds. No more sticky notes stuck to your screen or that panicked \"where did I write that?\" moment. Experience clarity by Day 3, and by Week 2, feel like the smartest freelancer in the room.\n\n**CTA**: Start Organizing Now\n\n**ALT HEADLINE**: Stop Wasting 17 Minutes on Note Hunts\n\n**Explanation of Principle Application**:\n\n1. **LAW - SPECIFICITY**: The headline uses a specific number, \"7 seconds,\" highlighting the speed of finding notes. This specificity extends to the body copy, describing transformation moments like \"Day 3\" and \"Week 2.\"\n\n2. **PLAY - ENEMY_NAMING**: The subhead positions against the chaos of scattered notes, making it feel outdated and inefficient.\n\n3. **VOICE - QUIET_PART_OUT_LOUD**: The body copy addresses the unspoken frustration of losing notes and the panic it causes, making it relatable and honest.\n\n4. **Urgency**: The CTA encourages immediate action without artificial urgency, focusing on the real benefit of improved organization.",
+  "finishReason": "stop",
+  "usage": {
+    "inputTokens": 1058,
+    "inputTokenDetails": {
+      "noCacheTokens": 1058,
+      "cacheReadTokens": 0
+    },
+    "outputTokens": 281,
+    "outputTokenDetails": {
+      "textTokens": 281,
+      "reasoningTokens": 0
+    },
+    "totalTokens": 1339,
+    "raw": {
+      "input_tokens": 1058,
+      "input_tokens_details": {
+        "cached_tokens": 0
+      },
+      "output_tokens": 281,
+      "output_tokens_details": {
+        "reasoning_tokens": 0
+      }
+    },
+    "reasoningTokens": 0,
+    "cachedInputTokens": 0
+  }
+}

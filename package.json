@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "test": "node tests/workspace.cjs && node tests/parser.cjs && node tests/source-flow.cjs",
     "lint": "next lint"
   },
   "dependencies": {

@@ -1,7 +1,7 @@
 /**
  * Copy Lab Core Logic - Ported from CLI
  * Principle-based copywriting system
- * Supports: ANTHROPIC_API_KEY or OPENAI_API_KEY (checked in that order)
+ * Supports: OPENAI_API_KEY or ANTHROPIC_API_KEY (checked in that order)
  */
 
 import { generateText } from 'ai'
@@ -40,19 +40,34 @@ export interface GenerateParams {
 }
 
 /**
- * Returns the best available model based on configured API keys.
- * Priority: Anthropic → OpenAI
+ * Prefer the selected copy model, with Anthropic available when no OpenAI key is configured.
  */
 function getModel() {
+  if (process.env.OPENAI_API_KEY) {
+    return openai('gpt-6.2-sol')
+  }
   if (process.env.ANTHROPIC_API_KEY) {
     return anthropic('claude-sonnet-4-20250514')
-  }
-  if (process.env.OPENAI_API_KEY) {
-    return openai('gpt-4o')
   }
   throw new Error(
     'No API key configured. Set ANTHROPIC_API_KEY or OPENAI_API_KEY in .env.local'
   )
+}
+
+function generationSettings(modelId: string, temperature: number) {
+  return modelId === 'gpt-6.2-sol'
+    ? { maxOutputTokens: 6000, providerOptions: { openai: { reasoningEffort: 'medium', forceReasoning: true } } }
+    : { maxOutputTokens: 1500, temperature }
+}
+
+function recordGeneration({ response, usage, finishReason }: {
+  response: { modelId: string }
+  usage: unknown
+  finishReason: string
+}) {
+  if (process.env.NODE_ENV === 'development') {
+    console.info('Copylab generation receipt:', JSON.stringify({ model: response.modelId, usage, finishReason }))
+  }
 }
 
 const CLAUDE_SYSTEM_PROMPT = `You are Copy Lab AI, a specialized copywriting system trained on direct response, DTC, and conversion principles.
@@ -336,7 +351,17 @@ function parseResponse(text: string): CopyResult {
 
   const lines = text.split('\n')
   for (const line of lines) {
-    const trimmed = line.trim()
+    const trimmed = line.trim().replace(/^#{1,6}\s*/, '').replace(/\*\*/g, '')
+      .replace(/^\d+[.)]\s+(?=(?:HEADLINE|SUBHEAD|BODY|CTA|ALT HEADLINE)\b)/, '')
+      .replace(/^(HEADLINE|SUBHEAD|BODY|CTA|ALT HEADLINE)$/, '$1:')
+    if (/^(?:-{3,}|_{3,}|`{3}.*)$/.test(trimmed)) continue
+
+    if (/^(?:Explanation|Principle Application|Principles Applied)\b/i.test(trimmed) || /^Why (?:it|this) works\s*(?::|$)/i.test(trimmed)) {
+      saveField()
+      currentField = null
+      currentContent = []
+      break
+    }
 
     if (trimmed.startsWith('HEADLINE:')) {
       saveField()
@@ -365,12 +390,8 @@ function parseResponse(text: string): CopyResult {
 
   saveField()
 
-  if (!result.headline || !result.body || !result.cta) {
-    console.warn('Parse warning: Missing required fields', {
-      headline: !!result.headline,
-      body: !!result.body,
-      cta: !!result.cta,
-    })
+  if (!result.headline || !result.subhead || !result.body || !result.cta || !result.alt_headline) {
+    throw new Error('The response was incomplete. Please try again to generate all five copy fields.')
   }
 
   return result
@@ -385,8 +406,8 @@ export async function generateCopy(params: GenerateParams): Promise<CopyResult> 
     model,
     system: CLAUDE_SYSTEM_PROMPT,
     prompt,
-    maxOutputTokens: 1500,
-    temperature: 0.7,
+    ...generationSettings(model.modelId, 0.7),
+    onFinish: recordGeneration,
   })
 
   const result = parseResponse(text)
@@ -423,8 +444,8 @@ export async function generateVariations(params: GenerateParams, count: number =
       model,
       system: CLAUDE_SYSTEM_PROMPT,
       prompt: customPrompt,
-      maxOutputTokens: 1500,
-      temperature: 0.7 + i * 0.1,
+      ...generationSettings(model.modelId, 0.7 + i * 0.1),
+      onFinish: recordGeneration,
     }).then(({ text }) => ({
       text,
       principles,

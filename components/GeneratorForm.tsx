@@ -1,190 +1,67 @@
 'use client'
-
-import { useState, useEffect } from 'react'
+import { useState, useRef } from 'react'
 import { generateCopy } from '@/app/actions'
 import { CopyResult } from '@/components/CopyResult'
-import { GenerationProgress } from '@/components/GenerationProgress'
-import type { CopyResult as CopyResultType } from '@/lib/copylab'
+import type { CopyResult as Result } from '@/lib/copylab'
 
-interface FormData {
-  product: string
-  audience: string
-  stage: string
-}
-
-interface GeneratorFormProps {
-  prefillData?: FormData
-}
-
-export function GeneratorForm({ prefillData }: GeneratorFormProps) {
-  const [results, setResults] = useState<CopyResultType[]>([])
+const examples = [
+  { name: 'Notebook', product: 'A notebook app with text search and folders. No measured time savings or customer counts available.', audience: 'Freelancers finding notes between meetings' },
+  { name: 'Email service', product: 'A service that drafts and schedules follow-up emails. No performance statistics or refund guarantee available.', audience: 'Independent consultants following up with prospects' },
+]
+export function GeneratorForm({ generate = generateCopy }: { generate?: typeof generateCopy } = {}) {
+  const [results, setResults] = useState<Result[]>([])
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [showProgress, setShowProgress] = useState(false)
-
-  // Pre-fill form when prefillData changes
-  useEffect(() => {
-    if (prefillData) {
-      const productInput = document.getElementById('product') as HTMLInputElement
-      const audienceInput = document.getElementById('audience') as HTMLInputElement
-      const stageSelect = document.getElementById('stage') as HTMLSelectElement
-
-      if (productInput) productInput.value = prefillData.product
-      if (audienceInput) audienceInput.value = prefillData.audience
-      if (stageSelect) stageSelect.value = prefillData.stage
-    }
-  }, [prefillData])
-
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  const [status, setStatus] = useState('Your variants will appear here.')
+  const [failed, setFailed] = useState(false)
+  const form = useRef<HTMLFormElement>(null)
+  const pending = useRef(false)
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    setLoading(true)
-    setError(null)
-    setShowProgress(true)
-
-    const formData = new FormData(e.currentTarget)
-
+    if (pending.current) return
+    const data = new FormData(e.currentTarget)
+    pending.current = true
+    setLoading(true); setFailed(false)
+    setStatus(results.length ? 'Generating… Previous copy remains below.' : 'Generating three variants…')
     try {
-      const response = await generateCopy(formData)
-
-      if (response.success && response.data) {
-        setResults(response.data)
-      } else {
-        setError(response.error || 'Failed to generate copy')
-        setShowProgress(false)
-      }
-    } catch (err: any) {
-      setError(err.message || 'Something went wrong')
-      setShowProgress(false)
-    } finally {
-      setLoading(false)
-    }
+      const response = await generate(data)
+      if (!response.success || !response.data) throw new Error(response.error || 'Generation failed. Please try again.')
+      setResults(response.data)
+      setStatus(response.message || `${response.data.length} of 3 variants ready.`)
+    } catch (error) {
+      setFailed(true)
+      setStatus((error instanceof Error ? error.message : 'Generation failed. Please try again.') + (results.length ? ' Previous copy is still available.' : ''))
+    } finally { pending.current = false; setLoading(false) }
   }
-
-  function handleProgressComplete() {
-    setShowProgress(false)
-  }
-
-  return (
-    <div className="w-full" id="generator-form">
-      <form onSubmit={handleSubmit} className="space-y-6 card">
-        <div>
-          <label htmlFor="product" className="block text-sm font-light text-light-60 mb-2">
-            What's your product or service?
-          </label>
-          <input
-            type="text"
-            id="product"
-            name="product"
-            required
-            placeholder="AI note-taking app for busy founders"
-            className="input-field w-full"
-          />
-        </div>
-
-        <div>
-          <label htmlFor="audience" className="block text-sm font-light text-light-60 mb-2">
-            Who's your target audience?
-          </label>
-          <input
-            type="text"
-            id="audience"
-            name="audience"
-            required
-            placeholder="Founders who lose ideas between meetings"
-            className="input-field w-full"
-          />
-        </div>
-
-        <div>
-          <label htmlFor="stage" className="block text-sm font-light text-light-60 mb-2">
-            Marketing funnel stage
-          </label>
-          <select
-            id="stage"
-            name="stage"
-            required
-            className="input-field w-full"
-          >
-            <option value="awareness">Awareness</option>
-            <option value="consideration" defaultChecked>Consideration</option>
-            <option value="decision">Decision</option>
-            <option value="retention">Retention</option>
-          </select>
-        </div>
-
-        <div className="grid md:grid-cols-2 gap-4">
-          <div>
-            <label htmlFor="brand_voice" className="block text-sm font-light text-light-60 mb-2">
-              Brand voice (optional)
-            </label>
-            <input
-              type="text"
-              id="brand_voice"
-              name="brand_voice"
-              placeholder="Direct, slightly sassy"
-              className="input-field w-full"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="objective" className="block text-sm font-light text-light-60 mb-2">
-              What action? (optional)
-            </label>
-            <input
-              type="text"
-              id="objective"
-              name="objective"
-              placeholder="Sign up for free trial"
-              className="input-field w-full"
-            />
-          </div>
-        </div>
-
-        {error && (
-          <div className="p-4 bg-light-5 border border-light-20 rounded-md text-light-90 text-sm">
-            {error}
-          </div>
-        )}
-
-        <button
-          type="submit"
-          disabled={loading}
-          className="btn-primary w-full disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {loading ? 'Generating 3 Variants...' : 'Generate Copy Variants'}
-        </button>
-
-        <p className="text-xs text-light-60 text-center font-light">
-          Generates 3 variations • Different principle combinations
-        </p>
-      </form>
-
-      {/* Progress Display */}
-      {loading && showProgress && (
-        <div className="mt-16">
-          <GenerationProgress variantCount={3} onComplete={handleProgressComplete} />
-        </div>
-      )}
-
-      {results.length > 0 && !loading && (
-        <div className="mt-16">
-          <div className="text-center mb-12">
-            <h2 className="text-4xl font-light text-light-90 mb-2">Your Copy Variants</h2>
-            <p className="text-gray-80 font-light">3 variations with different conversion principles</p>
-          </div>
-
-          <div className="space-y-16">
-            {results.map((result, index) => (
-              <div key={index}>
-                <div className="flex items-center justify-center mb-8">
-                  <span className="badge">Variant {index + 1}</span>
-                </div>
-                <CopyResult result={result} variantNumber={index + 1} />
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  )
+  return <div className="workspace-grid">
+    <form ref={form} onSubmit={submit} className="brief-panel card">
+      <h2>Your brief</h2>
+      <fieldset disabled={loading} className="brief-fields">
+        <label htmlFor="product">Product or service</label>
+        <textarea id="product" name="product" required className="input-field" rows={4} placeholder="What it does, and the facts you can support" />
+        <label htmlFor="audience">Audience</label>
+        <textarea id="audience" name="audience" required className="input-field" rows={2} placeholder="Who needs it, and what they are trying to do" />
+        <label htmlFor="stage">Funnel stage</label>
+        <select id="stage" name="stage" className="input-field" defaultValue="awareness">
+          <option value="awareness">Awareness</option><option value="consideration">Consideration</option><option value="decision">Decision</option><option value="retention">Retention</option>
+        </select>
+        <label htmlFor="brand_voice">Voice <span>(optional)</span></label>
+        <input id="brand_voice" name="brand_voice" className="input-field" placeholder="Direct, warm, conversational" />
+        <label htmlFor="objective">Desired action <span>(optional)</span></label>
+        <input id="objective" name="objective" className="input-field" placeholder="Try the product" />
+      </fieldset>
+      <button type="submit" aria-disabled={loading} className="btn-primary generate-button">{loading ? 'Generating…' : results.length ? 'Generate again' : 'Generate copy'}</button>
+      <details className="examples"><summary>Start with an example</summary><div>{examples.map(example => <button type="button" disabled={loading} key={example.name} onClick={() => {
+        const elements = form.current!.elements
+        ;(elements.namedItem('product') as HTMLTextAreaElement).value = example.product
+        ;(elements.namedItem('audience') as HTMLTextAreaElement).value = example.audience
+      }}>{example.name}</button>)}</div></details>
+    </form>
+    <section className="results-panel" aria-labelledby="results-heading">
+      <h2 id="results-heading">Your copy</h2>
+      <div className="generation-status" role="status" aria-live="polite" aria-atomic="true" data-error={failed}>{status}</div>
+      <div className="results-content" aria-busy={loading}>
+        {results.length === 0 ? <div className="empty-results"><span>Room for a new direction.</span><p>Describe your product and audience. Your copy will stay here as you work.</p></div> : results.map((result, index) => <article className="variant" key={index}><h3>Variant {index + 1}</h3><CopyResult result={result} variantNumber={index + 1} /></article>)}
+      </div>
+    </section>
+  </div>
 }
