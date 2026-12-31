@@ -45,7 +45,7 @@ export interface GenerateParams {
  */
 function getModel() {
   if (process.env.ANTHROPIC_API_KEY) {
-    return anthropic('claude-sonnet-4-20250514')
+    return anthropic('claude-sonnet-5-6')
   }
   if (process.env.OPENAI_API_KEY) {
     return openai('gpt-4o')
@@ -53,6 +53,11 @@ function getModel() {
   throw new Error(
     'No API key configured. Set ANTHROPIC_API_KEY or OPENAI_API_KEY in .env.local'
   )
+}
+
+// Claude Sonnet 5.6 rejects temperature, and its thinking counts toward the output limit.
+function generationSettings(modelId: string, temperature: number) {
+  return modelId.startsWith('claude-') ? { maxOutputTokens: 16000 } : { maxOutputTokens: 1500, temperature }
 }
 
 const CLAUDE_SYSTEM_PROMPT = `You are Copy Lab AI, a specialized copywriting system trained on direct response, DTC, and conversion principles.
@@ -385,8 +390,7 @@ export async function generateCopy(params: GenerateParams): Promise<CopyResult> 
     model,
     system: CLAUDE_SYSTEM_PROMPT,
     prompt,
-    maxOutputTokens: 1500,
-    temperature: 0.7,
+    ...generationSettings(model.modelId, 0.7),
   })
 
   const result = parseResponse(text)
@@ -423,8 +427,7 @@ export async function generateVariations(params: GenerateParams, count: number =
       model,
       system: CLAUDE_SYSTEM_PROMPT,
       prompt: customPrompt,
-      maxOutputTokens: 1500,
-      temperature: 0.7 + i * 0.1,
+      ...generationSettings(model.modelId, 0.7 + i * 0.1),
     }).then(({ text }) => ({
       text,
       principles,
