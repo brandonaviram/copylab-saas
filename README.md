@@ -23,7 +23,7 @@ npx tsc --noEmit
 npm run build
 ```
 
-Open http://127.0.0.1:3000. GPT-6.2 Sol uses medium reasoning with a 6,000-output-token cap. Anthropic-only fallback remains Claude Sonnet 4; the new live journey has been verified with Sol only. Each writing action makes one request with no automatic retries and a 90-second timeout.
+Open http://127.0.0.1:3000. GPT-6.2 Sol uses medium reasoning with a 6,000-output-token cap. Anthropic-only fallback is Claude Sonnet 5.6; the new live journey has been verified with Sol only. Each writing action makes one request with no automatic retries and a 90-second timeout.
 
 ## Data and boundaries
 

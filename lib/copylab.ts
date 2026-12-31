@@ -47,14 +47,16 @@ function getModel() {
     return openai('gpt-6.2-sol')
   }
   if (process.env.ANTHROPIC_API_KEY) {
-    return anthropic('claude-sonnet-4-20250514')
+    return anthropic('claude-sonnet-5-6')
   }
   throw new Error(
     'No API key configured. Set ANTHROPIC_API_KEY or OPENAI_API_KEY in .env.local'
   )
 }
 
+// Claude Sonnet 5.6 rejects temperature, and its thinking counts toward the output limit.
 function generationSettings(modelId: string, temperature: number) {
+  if (modelId.startsWith('claude-')) return { maxOutputTokens: 16000 }
   return modelId === 'gpt-6.2-sol'
     ? { maxOutputTokens: 6000, providerOptions: { openai: { reasoningEffort: 'medium', forceReasoning: true } } }
     : { maxOutputTokens: 1500, temperature }

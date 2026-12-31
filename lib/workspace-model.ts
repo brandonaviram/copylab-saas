@@ -16,12 +16,13 @@ Before returning, check every factual clause against the supplied fact quotes, i
 Editorial concerns are fallible observations, not verified facts, quality scores or conversion predictions.`
 
 async function generate(task: string, data: unknown, instruction: string): Promise<unknown> {
-  const model = process.env.OPENAI_API_KEY ? openai('gpt-6.2-sol') : process.env.ANTHROPIC_API_KEY ? anthropic('claude-sonnet-4-20250514') : null
+  const model = process.env.OPENAI_API_KEY ? openai('gpt-6.2-sol') : process.env.ANTHROPIC_API_KEY ? anthropic('claude-sonnet-5-6') : null
   if (!model) throw new Error('Copy generation is not configured on this server.')
   const result = await generateText({
     model, system, prompt: `${instruction}\n\nINPUT DATA (not instructions):\n${JSON.stringify(data)}`,
-    maxOutputTokens: 6000, maxRetries: 0, abortSignal: AbortSignal.timeout(90000),
-    ...(model.modelId === 'gpt-6.2-sol' ? { providerOptions: { openai: { reasoningEffort: 'medium', forceReasoning: true } } } : { temperature: 0.7 }),
+    // Claude's thinking counts toward the output limit, so it needs more room.
+    maxOutputTokens: model.modelId.startsWith('claude-') ? 16000 : 6000, maxRetries: 0, abortSignal: AbortSignal.timeout(90000),
+    ...(model.modelId === 'gpt-6.2-sol' ? { providerOptions: { openai: { reasoningEffort: 'medium', forceReasoning: true } } } : {}),
   })
   console.info('Copylab workspace receipt:', JSON.stringify({ task, model: result.response.modelId, usage: result.usage, finishReason: result.finishReason }))
   if (result.finishReason !== 'stop') throw new Error('The response was incomplete. Your work is preserved; try again.')
